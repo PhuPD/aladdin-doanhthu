@@ -569,6 +569,22 @@ function hnParts(d){var f=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi
 function hm(d){var p=hnParts(d);return p.h+':'+p.mi}
 function dm(d){var p=hnParts(d);return p.d+'/'+p.m}
 function sameDay(d){return dm(d)===dm(new Date())}
+// Tên hiển thị cửa hàng: nguồn là cột Nickname của sheet (nhiều tên chung chung kiểu "TL Thanh Hóa"). Ở đây đặt tên theo ĐỊA ĐIỂM (mall/đường + tỉnh) để nhìn là biết, khoá theo mã BC nên không đổi dù sheet đổi nickname.
+// Cơ sở mới chưa có trong bảng: ngoài Hà Nội thì tự gắn tên tỉnh/khu vực vào cuối tên (fixNames). Thêm tên chuẩn vào đây khi mở cơ sở mới.
+var STORE_NAME={
+ 'WHP01':'LW Vincom Hải Phòng','WHP02':'LW Aeon Hải Phòng','WHP03':'LW Aeon Hải Dương','WDA01':'LW Vincom Đà Nẵng','WDA02':'LW Aeon Đà Nẵng','WDA03':'LW Đường 2/9 Đà Nẵng','WNA01':'LW Nghệ An','WBG01':'LW Bắc Giang','LW-TH01':'LW Vincom Thanh Hóa','LW-TH02':'LW Aeon Thanh Hóa','LW-QN01':'LW Aeon Hạ Long',
+ 'TL-HU01':'TL Huế','TDA01':'TL Đà Nẵng 1','TDA02':'TL Đà Nẵng 2','TDA03':'TL Lotte Đà Nẵng','TNA01':'TL Nghệ An','THP01':'TL Imperia Hải Phòng','THP02':'TL Aeon Hải Phòng','THP03':'TL Vũ Yên Hải Phòng','THP04':'TL Aeon Hải Dương','TL-TH01':'TL Vincom Thanh Hóa','TL-TH02':'TL Aeon Thanh Hóa','TL-QN01':'TL Vincom Hạ Long','TL-QN02':'TL Aeon Hạ Long',
+ 'BHN12':'Bò 12 Ocean Park 3 Hưng Yên','BHP01':'Bò Vũ Yên Hải Phòng','BHP02':'Bò Aeon Lê Chân Hải Phòng','BTT01':'Bò Aeon Huế','BTQM-TH01':'Bò Aeon Thanh Hóa',
+ 'GM-HN01':'GM Trần Thái Tông Hà Nội','GM-TH01':'GM Aeon Thanh Hóa','GM-QN01':'GM Aeon Hạ Long','KN-QN01':'Khèn Aeon Hạ Long'
+};
+function plain(x){return String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase()}
+function fixNames(d){
+  if(d&&d.months)Object.keys(d.months).forEach(function(k){d.months[k].brands.forEach(function(b){b.stores.forEach(function(s){
+    if(s.nick==null)s.nick=s.name;
+    var n=STORE_NAME[s.code];
+    if(!n){n=s.nick;if(s.region&&s.region!=='Hà Nội'&&s.region!=='Online'&&plain(n).indexOf(plain(s.region))<0)n+=' '+s.region}
+    s.name=n})})});
+  return d}
 function fetchJSON(u){return fetch(u,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
 function load(){
   if(DATA)app.classList.add('fade');
@@ -580,7 +596,7 @@ function load(){
     .then(function(d){
       // đã bấm Làm mới (số lấy thẳng từ sheet) -> chỉ nhận bản gist khi nó mới hơn
       if(DATA&&DATA.live&&new Date(d.generatedAt)<=new Date(DATA.generatedAt)){app.classList.remove('fade');return}
-      var changed=!DATA||d.generatedAt!==DATA.generatedAt;DATA=d;setFresh();if(changed)render();else app.classList.remove('fade')})
+      var changed=!DATA||d.generatedAt!==DATA.generatedAt;DATA=fixNames(d);setFresh();if(changed)render();else app.classList.remove('fade')})
     .catch(function(e){app.classList.remove('fade');if(!DATA)app.innerHTML='<div class="loading">Không tải được số liệu ('+String(e.message||e)+'). Thử tải lại trang.</div>'});
 }
 function schedule(){setTimeout(function(){if(document.visibilityState==='visible')load();schedule()},inEntryWindow()?3*60e3:30*60e3)}
@@ -593,7 +609,7 @@ function manualRefresh(){if(rbtn.disabled)return;rbtn.disabled=true;rbtn.classLi
   var f=document.getElementById('fresh'),t=document.getElementById('freshTxt');f.classList.remove('err');t.textContent='Đang đọc Google Sheet…';if(DATA)app.classList.add('fade');
   var ctl=window.AbortController?new AbortController():null,timer=setTimeout(function(){if(ctl)ctl.abort()},90e3);
   fetch(LIVE_URL+'&t='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
-    .then(function(d){if(!d||d.error||!d.months)throw new Error(d&&d.error||'dữ liệu rỗng');DATA=d;setFresh();render()})
+    .then(function(d){if(!d||d.error||!d.months)throw new Error(d&&d.error||'dữ liệu rỗng');DATA=fixNames(d);setFresh();render()})
     .catch(function(e){app.classList.remove('fade');f.classList.add('err');t.textContent='Chưa lấy được số mới ('+(e.name==='AbortError'?'quá 90 giây':String(e.message||e).slice(0,60))+'), bấm thử lại';})
     .then(function(){clearTimeout(timer);rbtn.disabled=false;rbtn.classList.remove('busy');rtxt.textContent='Làm mới'})}
 rbtn.addEventListener('click',manualRefresh);
