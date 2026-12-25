@@ -590,23 +590,31 @@ function fixNames(d){
     s.name=n})})});
   return d}
 function fetchJSON(u){return fetch(u,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
-function load(){
-  if(DATA)app.classList.add('fade');
+var LASTLOAD=0;
+function load(quiet){
+  LASTLOAD=Date.now();
+  if(DATA&&!quiet)app.classList.add('fade');
   // API gist trả bản mới nhất ngay (giới hạn 60 lượt/giờ/IP) -> lỗi thì dùng raw CDN (trễ tối đa 5 phút)
   return fetchJSON('https://api.github.com/gists/'+GIST).then(function(g){var st=g.files['status.json'];try{if(st&&!st.truncated)STATUS=JSON.parse(st.content)}catch(e){}
       var f=g.files['data.json'];if(f.truncated)return fetchJSON(f.raw_url);return JSON.parse(f.content)})
     .catch(function(){fetchJSON('https://gist.githubusercontent.com/'+USER+'/'+GIST+'/raw/status.json?t='+Date.now()).then(function(x){STATUS=x;setFresh()}).catch(function(){});
       return fetchJSON('https://gist.githubusercontent.com/'+USER+'/'+GIST+'/raw/data.json?t='+Date.now())})
     .then(function(d){
-      // đã bấm Làm mới (số lấy thẳng từ sheet) -> chỉ nhận bản gist khi nó mới hơn
-      if(DATA&&DATA.live&&new Date(d.generatedAt)<=new Date(DATA.generatedAt)){app.classList.remove('fade');return}
-      var changed=!DATA||d.generatedAt!==DATA.generatedAt;DATA=fixNames(d);setFresh();if(changed)render();else app.classList.remove('fade')})
+      // chỉ nhận bản gist mới hơn số đang xem (đã bấm Làm mới, hoặc đường dự phòng CDN trả bản cũ)
+      if(DATA&&new Date(d.generatedAt)<=new Date(DATA.generatedAt)){setFresh();app.classList.remove('fade');return}
+      var y=window.scrollY;DATA=fixNames(d);setFresh();render();if(quiet)window.scrollTo(0,y)})
     .catch(function(e){app.classList.remove('fade');if(!DATA)app.innerHTML='<div class="loading">Không tải được số liệu ('+String(e.message||e)+'). Thử tải lại trang.</div>'});
 }
 function schedule(){setTimeout(function(){if(document.visibilityState==='visible')load();schedule()},inEntryWindow()?3*60e3:30*60e3)}
 window.addEventListener('hashchange',function(){render();window.scrollTo({top:0})});
 var rt;window.addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(function(){drawers.forEach(function(f){f()})},150)});
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&DATA&&Date.now()-new Date(DATA.generatedAt).getTime()>3*60e3&&inEntryWindow())load()});
+// Quay lại tab: tự lấy số mới vào mọi giờ, tối đa 1 lần/phút (API gist giới hạn 60 lượt/giờ/IP), giữ nguyên chỗ đang xem.
+// Đang gõ trong ô tìm kiếm hoặc đang bấm Làm mới thì bỏ qua.
+function refreshOnReturn(){if(document.visibilityState!=='visible'||Date.now()-LASTLOAD<60e3||rbtn.disabled)return;
+  var a=document.activeElement;if(a&&app.contains(a)&&/^(INPUT|SELECT)$/.test(a.tagName))return;load(true)}
+document.addEventListener('visibilitychange',refreshOnReturn);
+window.addEventListener('focus',refreshOnReturn);
+window.addEventListener('pageshow',function(e){if(e.persisted)refreshOnReturn()});
 var home=document.getElementById('home');home.addEventListener('click',function(){go(state.m||defaultMonth())});home.addEventListener('keydown',function(e){if(e.key==='Enter')go(state.m||defaultMonth())});
 var rbtn=document.getElementById('refresh'),rtxt=document.getElementById('refreshTxt');
 function manualRefresh(){if(rbtn.disabled)return;rbtn.disabled=true;rbtn.classList.add('busy');rtxt.textContent='Đang lấy…';
